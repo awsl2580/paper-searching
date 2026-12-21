@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1250px; height: 875px; overflow: hidden; background: #fff; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { position: relative; width: 1250px; height: 875px; padding: 14px 28px 0 27px; }
+
+  /* ── 标题 ── */
+  h1 { margin-left: 6px; font-size: 26px; line-height: 30px; font-weight: 700; color: #0E2453; letter-spacing: .2px; }
+  .sub { margin-left: 6px; margin-top: 8px; font-size: 11.5px; line-height: 14px; color: #68768D; }
+
+  /* ── 开发态 ── */
+  .devband {
+    margin-left: 14px; margin-top: 1px; width: 1181px; height: 57px;
+    border: 1.5px solid #E6C583; border-radius: 6px; background: #FCF2DE;
+    display: flex; align-items: center; padding: 0;
+  }
+  .devlabel { width: 148px; flex: none; padding-left: 12px; }
+  .devlabel b { display: block; font-size: 15px; line-height: 20px; color: #7B4300; letter-spacing: .3px; }
+  .devlabel span { display: block; font-size: 10.5px; line-height: 14px; color: #A57C2C; }
+  .devcards { flex: 1; display: flex; gap: 12px; padding-right: 0; }
+  .devcard {
+    flex: 1; height: 42px; background: #fff; border: 1px solid #F0DDB4; border-radius: 4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .devcard b { font-size: 11.5px; line-height: 14px; color: #7B4300; font-weight: 700; letter-spacing: .2px; }
+  .devcard span { font-size: 9.5px; line-height: 12px; color: #877453; margin-top: 1px; }
+
+  /* ── 主体两栏 ── */
+  .envlabel { margin-left: 7px; margin-top: 6px; font-size: 10px; line-height: 12px; color: #8A8F98; letter-spacing: .2px; }
+  .body { display: flex; margin-top: 5px; }
+  .main { width: 1073px; flex: none; }
+  .aside {
+    width: 122px; height: 526px; flex: none; border: 1.5px solid #E6C583; border-radius: 6px;
+    background: #FCF2DE; padding: 12px 8px;
+  }
+  .aside b { display: block; text-align: center; font-size: 12px; line-height: 16px; color: #7D480B; letter-spacing: .5px; }
+  .tag {
+    margin-top: 12px; height: 34px; background: #fff; border: 1px solid #EFDFBC; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: #7B5230; letter-spacing: .5px;
+  }
+
+  .row {
+    height: 122px; background: #E9F0FA; border: 1px solid #DCE6F5; border-radius: 6px;
+    display: flex; align-items: center; padding: 0 6px;
+  }
+  .rlabel {
+    width: 123px; height: 106px; flex: none; background: #1F3864; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 1px;
+  }
+  .cards { flex: 1; display: flex; gap: 13px; margin-left: 14px; }
+  .card {
+    flex: 1; height: 90px; background: #fff; border: 1px solid #DDE8F6; border-radius: 4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 0 4px; text-align: center;
+  }
+  .card b { font-size: 11.5px; line-height: 15px; color: #0A2456; font-weight: 700; letter-spacing: .2px; }
+  .card span { margin-top: 5px; font-size: 9.5px; line-height: 12px; color: #4E4E4E; }
+
+  .arrow { height: 13px; position: relative; }
+  .arrow:after {
+    content: ""; position: absolute; left: 50%; top: 3px; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent;
+    border-top: 7px solid #2E75B6;
+  }
+
+  /* ── 华为云服务层 ── */
+  .redband {
+    height: 122px; background: #FDEBE9; border: 1px solid #F6D3D0; border-radius: 6px;
+    display: flex; align-items: center; padding: 0 6px;
+  }
+  .redlabel {
+    width: 123px; height: 106px; flex: none; background: #C00000; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 1px;
+  }
+  .redgrid {
+    flex: 1; margin-left: 14px; display: grid; grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(2, 42px); gap: 9px 13px;
+  }
+  .redcard {
+    background: #fff; border: 1px solid #F7D9D6; border-radius: 4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  }
+  .redcard b { font-size: 11.5px; line-height: 15px; color: #C00000; font-weight: 700; letter-spacing: .2px; }
+  .redcard span { font-size: 9.5px; line-height: 12px; color: #7F514E; }
+
+  /* ── 页脚 ── */
+  .foot {
+    margin-top: 14px; border-top: 1px solid #EDEFF3; padding-top: 13px;
+    text-align: center; font-size: 11px; line-height: 14px; color: #69788E; letter-spacing: .2px;
+  }
+  .foot i { font-style: normal; margin: 0 9px; color: #C9CFD9; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>AI4S 科研智能体 · 华为云技术架构</h1>
+  <div class="sub">第十一届华为 ICT 大赛 · 赛题1 基于华为云产品打造 AI 创新应用</div>
+
+  <div class="devband">
+    <div class="devlabel"><b>开发态</b><span>华为云码道 CodeArts</span></div>
+    <div class="devcards">
+      <div class="devcard"><b>需求 · 系统设计</b><span>《需求规格说明书》→ 任务分解</span></div>
+      <div class="devcard"><b>项目级代码生成</b><span>Flask/SSE · MCP 服务端</span></div>
+      <div class="devcard"><b>编译构建 · 流水线</b><span>依赖安装 · 自检 · 测试</span></div>
+      <div class="devcard"><b>代码检查 · 用例生成</b><span>回归用例 · 缺陷定位</span></div>
+      <div class="devcard"><b>Skills 一键部署</b><span>开通 RDS / Redis · 上云</span></div>
+    </div>
+  </div>
+
+  <div class="envlabel">运行态 · 部署在华为云</div>
+
+  <div class="body">
+    <div class="main">
+      <div class="row">
+        <div class="rlabel">应用展示层</div>
+        <div class="cards">
+          <div class="card"><b>单文件 Web 前端</b><span>HTML / CSS / JS · 零构建</span></div>
+          <div class="card"><b>对话与论文卡片</b><span>流式渲染 · 阶段提示</span></div>
+          <div class="card"><b>工作流面板</b><span>九步状态 · 中断续跑</span></div>
+          <div class="card"><b>精读文献表</b><span>排序 · 筛选 · 导出</span></div>
+          <div class="card"><b>会话与收藏</b><span>历史记录 · 归属校验</span></div>
+        </div>
+      </div>
+      <div class="arrow"></div>
+
+      <div class="row">
+        <div class="rlabel">服务接口层</div>
+        <div class="cards">
+          <div class="card"><b>对话流式接口</b><span>SSE · 多轮上下文</span></div>
+          <div class="card"><b>工作流流式接口</b><span>新建 / 续跑 / 中断</span></div>
+          <div class="card"><b>文献与全文接口</b><span>详情 · 开放获取中转</span></div>
+          <div class="card"><b>鉴权与所有权</b><span>注册登录 · 跨用户隔离</span></div>
+          <div class="card"><b>健康检查与日志</b><span>探活 · 运行日志</span></div>
+        </div>
+      </div>
+      <div class="arrow"></div>
+
+      <div class="row">
+        <div class="rlabel">智能体编排层</div>
+        <div class="cards">
+          <div class="card"><b>九步流水线编排</b><span>搜 · 读 · 想 · 做 · 算 · 验 · 写</span></div>
+          <div class="card"><b>任务自规划</b><span>检索式 · 综述节选</span></div>
+          <div class="card"><b>分批并发抽取</b><span>每批 8 篇 · 并发 3</span></div>
+          <div class="card"><b>八角色多智能体</b><span>审稿人独立复核</span></div>
+          <div class="card"><b>六项 Agent Skills</b><span>按任务只注入命中</span></div>
+        </div>
+      </div>
+      <div class="arrow"></div>
+
+      <div class="row">
+        <div class="rlabel">工具与聚合层</div>
+        <div class="cards">
+          <div class="card"><b>五源并发检索</b><span>S2 / OpenAlex / Crossref …</span></div>
+          <div class="card"><b>归一化与去重</b><span>DOI 优先 · 相关度重排</span></div>
+          <div class="card"><b>MCP 服务端</b><span>JSON-RPC 2.0 · 31 工具</span></div>
+          <div class="card"><b>29 个科学计算工具</b><span>纯标准库 · 可复现</span></div>
+          <div class="card"><b>长周期研究记忆</b><span>可解释召回 · 衰减控制</span></div>
+        </div>
+      </div>
+      <div class="arrow"></div>
+
+      <div class="redband">
+        <div class="redlabel">华为云服务层</div>
+        <div class="redgrid">
+          <div class="redcard"><b>计算 · ECS / CCE</b><span>弹性云主机承载 Flask</span></div>
+          <div class="redcard"><b>数据库 · RDS for MySQL 8.0</b><span>会话 · 收藏 · 工作流 · 记忆</span></div>
+          <div class="redcard"><b>缓存 · DCS Redis</b><span>检索缓存 · 令牌桶 · SSE 会话</span></div>
+          <div class="redcard"><b>存储 · OBS</b><span>附件与导出报告</span></div>
+          <div class="redcard"><b>流量 · ELB</b><span>统一入口 · HTTPS 卸载</span></div>
+          <div class="redcard"><b>镜像 · SWR</b><span>构建产物 · 版本回滚</span></div>
+          <div class="redcard"><b>模型 · MaaS</b><span>DeepSeek 系列大模型</span></div>
+          <div class="redcard"><b>运维 · CES + LTS</b><span>监控 · 日志 · 告警</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="aside">
+      <b>横切关注点</b>
+      <div class="tag">安全控制</div>
+      <div class="tag">日志审计</div>
+      <div class="tag">配置管理</div>
+      <div class="tag">异常降级</div>
+      <div class="tag">数据合规</div>
+    </div>
+  </div>
+
+  <div class="foot">
+    实测：九步流水线 12—13 秒跑完<i>·</i>31 个 MCP 工具（29 计算 + 2 检索）<i>·</i>2004 项检查全绿<i>·</i>5 个公开学术源并发检索
+  </div>
+</div>
+</body>
+</html>

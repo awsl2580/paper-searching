@@ -79,43 +79,38 @@ def _client_ip():
         return ""
 
 
-def _db_file_exists():
-    """库文件在不在。
-
-    sqlite3.connect() 对不存在的路径会**立刻创建空文件**，所以这一步必须在
-    连库之前做 —— 否则"库还没初始化"时先被我们造出一个 0 字节的 literature.db，
-    init_db 之后看着是好的，但中间任何一次"复制真库"的检查都会拿到一个空库。
-    """
+def _db_ready():
+    """MySQL 是否可用：init_db() 跑过、或 users 表已存在（database 里带缓存）。"""
     try:
-        return bool(db.DB_PATH) and os.path.exists(db.DB_PATH)
+        return db.is_initialized()
     except Exception:  # noqa: BLE001
         return False
 
 
 def _ensure_table(conn):
-    # ⚠️ 先确认主库确实初始化过（有 users 表）再建日志表。
-    # 为什么：sqlite3.connect() 对不存在的文件会**直接造一个空库**。如果服务是以
-    # `import app; app.run()` 这种方式起的（跳过 __main__ 里的 init_db），
-    # 第一次写日志就会造出一个"只有 app_logs 一张表"的半成品 literature.db，
-    # 之后所有查用户的接口全报 no such table，连"老库升级"检查都会误判。
-    # 这个坑真实踩过，所以宁可不记日志，也不许凭空造库。
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'"
-                        ).fetchone():
+    # ⚠️ 先确认主库确实初始化过（有 users 表）再写日志。
+    # MySQL 里不存在"连一个不存在的路径就凭空造库"的问题，但服务如果是
+    # 直接 `import app; app.run()` 起的（跳过 init_db），日志表也可能还没建。
+    # 这里宁可先报错（写日志失败会被吞掉），也不在业务查询里制造"表不存在"。
+    if not conn.execute(
+            "SELECT 1 FROM information_schema.tables "
+            "WHERE table_schema = DATABASE() AND table_name = 'users'").fetchone():
         raise RuntimeError("数据库尚未初始化，暂不记录日志")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS app_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ts TEXT NOT NULL,
-            level TEXT NOT NULL,
-            module TEXT NOT NULL,
-            message TEXT NOT NULL,
-            user_id INTEGER,
-            ip TEXT,
-            detail TEXT
-        )
+            id BIGINT NOT NULL AUTO_INCREMENT,
+            ts VARCHAR(32) NOT NULL,
+            level VARCHAR(16) NOT NULL,
+            module VARCHAR(32) NOT NULL,
+            message VARCHAR(500) NOT NULL,
+            user_id BIGINT,
+            ip VARCHAR(64),
+            detail MEDIUMTEXT,
+            PRIMARY KEY (id),
+            KEY idx_app_logs_ts (ts),
+            KEY idx_app_logs_level (level, ts)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
     """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_app_logs_ts ON app_logs(ts)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_app_logs_level ON app_logs(level, ts)")
 
 
 def _to_json(detail):
@@ -161,7 +156,7 @@ def log(level, module, message, user_id=None, ip=None, detail=None):
             pass
 
     try:
-        if not _db_file_exists():
+        if not _db_ready():
             return
         with _LOCK:
             conn = db.get_db()
@@ -230,7 +225,7 @@ def query(level=None, module=None, keyword=None, page=1, size=50):
         args.extend([like, like, like])
     clause = (" WHERE " + " AND ".join(where)) if where else ""
 
-    if not _db_file_exists():
+    if not _db_ready():
         return {"rows": [], "total": 0, "page": 1, "pages": 1, "size": size,
                 "error": "数据库尚未初始化"}
     try:
@@ -256,7 +251,7 @@ def query(level=None, module=None, keyword=None, page=1, size=50):
 def stats():
     """给管理员界面顶部用的小统计：总量 / 各级别 / 24 小时 / 各模块。"""
     out = {"total": 0, "by_level": {}, "last24h": 0, "by_module": []}
-    if not _db_file_exists():
+    if not _db_ready():
         return out
     try:
         conn = db.get_db()
@@ -283,7 +278,7 @@ def stats():
 
 def clear():
     """清空全部日志。返回删掉的行数（失败返回 -1）。"""
-    if not _db_file_exists():
+    if not _db_ready():
         return -1
     try:
         conn = db.get_db()
@@ -306,7 +301,7 @@ def prune(keep=None):
     那样 `prune(keep=10)` 会被抬成 100，调用方要的语义就悄悄变了。
     """
     keep = max(10, int(keep) if keep is not None else MAX_ROWS)
-    if not _db_file_exists():
+    if not _db_ready():
         return 0
     try:
         conn = db.get_db()
@@ -315,9 +310,13 @@ def prune(keep=None):
             total = conn.execute("SELECT COUNT(*) FROM app_logs").fetchone()[0]
             if total <= keep:
                 return 0
+            # MySQL 不支持 "DELETE ... WHERE id NOT IN (SELECT ... LIMIT ?)"
+            # （1235 ... doesn't yet support 'LIMIT & IN/ALL/ANY/SOME subquery'），
+            # 必须再套一层派生表，让 LIMIT 在派生表里生效。
             conn.execute(
                 "DELETE FROM app_logs WHERE id NOT IN "
-                "(SELECT id FROM app_logs ORDER BY id DESC LIMIT ?)", (keep,))
+                "(SELECT id FROM (SELECT id FROM app_logs ORDER BY id DESC LIMIT ?) AS t)",
+                (keep,))
             conn.commit()
         finally:
             conn.close()

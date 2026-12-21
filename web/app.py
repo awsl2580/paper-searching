@@ -535,6 +535,7 @@ import attachments
 import agent_tools
 import agents
 import memory
+import rag
 import skills
 import mcp_client
 import mcp_server
@@ -574,11 +575,14 @@ deepseek-v4-pro 负责深度推理），工具层通过 MCP 协议调用真实�
    **即使上一轮已经检索过同样的题目，这一轮也必须重新调用**（相同检索会命中本地缓存，
    不会真的重复请求数据源）。绝对不许把历史回答里的论文清单当成"这一轮的检索结果"复述：
    那样界面上不会出现论文卡片，用户只能看到一段纯文本（这是实测踩过的真实事故）。
-2. 【重要】检索结果会由界面自动渲染成"论文卡片"（含作者、年份、期刊、被引、摘要、来源、
-   原文链接、PDF 链接、收藏/详情按钮）。所以正文**不要重复这些字段**，只写两部分：
-   (a) 开头一句话概括：主题、共几篇、覆盖的方向或年份跨度；
-   (b) 一个「编号. 标题」的清单，每条一行。
-   这份清单必须保留 —— 用户下一轮会说"看第 2 篇"，而上下文里只有你的正文。
+2. 【重要·检索增强作答】检索结果会由界面自动渲染成带编号的「论文卡片」（第 1 篇、第 2 篇…
+   依次对应卡片序号，含作者、年份、期刊、被引、摘要、链接）。你的正文要**基于这些论文的
+   内容回答问题**，而不是罗列字段或只给一句空泛引导：
+   (a) 先用一段话直接回答用户的问题——结论、主要方法/观点、分歧与趋势，每个论断后用 [编号]
+       标注它来自哪一篇卡片（编号即上方卡片序号）；有多篇支撑就写 [1][3]；
+   (b) 再给一个「编号. 标题」的清单，方便用户定位（用户下一轮会说"看第 2 篇"，这份清单必须保留）；
+   (c) 引用只能来自本轮检索到的论文，不得编造；检索结果不足以回答时，说明还缺什么，
+       不要硬编或用"大量研究表明"含糊带过。
 3. 用户要"看第X篇详细信息"时，把该篇 id 传给 get_paper_detail，那次没有卡片，
    可以把完整摘要、被引、期刊、链接都写清楚。
 4. 只有用户**明确索要链接**时才写 URL，并且只能照抄 url / openAccessPdf 字段，
@@ -778,7 +782,20 @@ def register():
     if not re.search(r'[a-z]', password) or not re.search(r'[A-Z]', password) or not re.search(r'\d', password):
         return jsonify({"error": "密码需包含大写字母、小写字母和数字"}), 400
 
-    success, message = db.register_user(username, password, email)
+    try:
+        success, message = db.register_user(username, password, email)
+    except Exception as e:  # noqa: BLE001 - 写 accounts.json 失败（只读/被占用/权限）
+        # 以前这里直接冒泡成 500 HTML，前端 `resp.json()` 解析失败又显示成
+        # "网络错误"，把"文件写不进去"误报成"服务器没运行"。本地访问把原因
+        # 带回去，公网只给笼统提示（不暴露路径）。
+        runlog.error("auth", "注册写入失败：%s" % username,
+                     detail={"error": "%s: %s" % (type(e).__name__, str(e)[:200])})
+        if _is_loopback_request():
+            return jsonify({
+                "success": False,
+                "error": "账号写入失败：%s: %s" % (type(e).__name__, str(e)[:160]),
+            }), 500
+        return jsonify({"success": False, "error": "账号存储写入失败，请查看服务端日志"}), 500
     if not success:
         runlog.warn("auth", "注册失败：%s" % username, detail={"reason": message[:80]})
         return jsonify({"error": message}), 400
@@ -1002,7 +1019,7 @@ _ADMIN_DASHBOARD_HTML = """<!doctype html>
   <div class="top">
     <div>
       <div class="brand">🔐 管理员控制台 <span class="badge">ADMIN</span></div>
-      <div class="sub">DeepSeek AI4S · {{ '运行日志' if tab == 'logs' else '用户总览' }}</div>
+      <div class="sub">DeepSeek AI4S · {{ '运行日志' if tab == 'logs' else ('RAG 知识库' if tab == 'rag' else '用户总览') }}</div>
     </div>
     <form method="post" action="/admin/logout">
       <button class="ghost" type="submit">退出管理员</button>
@@ -1010,8 +1027,9 @@ _ADMIN_DASHBOARD_HTML = """<!doctype html>
   </div>
 
   <div class="tabs">
-    <a href="/admin/" class="{{ 'active' if tab != 'logs' else '' }}">用户总览</a>
+    <a href="/admin/" class="{{ 'active' if tab not in ['logs', 'rag'] else '' }}">用户总览</a>
     <a href="/admin/?tab=logs" class="{{ 'active' if tab == 'logs' else '' }}">运行日志</a>
+    <a href="/admin/?tab=rag" class="{{ 'active' if tab == 'rag' else '' }}">RAG 知识库</a>
   </div>
 
   {% if tab == 'logs' %}
@@ -1189,6 +1207,61 @@ _ADMIN_DASHBOARD_HTML = """<!doctype html>
   })();
   </script>
 
+  {% elif tab == 'rag' %}
+  <div class="card">
+    <div class="stats">
+      <div><b>{{ rag_stats.docs or 0 }}</b><span>文档</span></div>
+      <div><b>{{ rag_stats.chunks or 0 }}</b><span>片段</span></div>
+      <div><b>{{ rag_stats.latest or '—' }}</b><span>最近入库</span></div>
+    </div>
+
+    <form class="filters" method="get" action="/admin/">
+      <input type="hidden" name="tab" value="rag">
+      <input type="text" name="q" value="{{ rag_q }}" placeholder="关键词（标题 / 来源）" aria-label="关键词">
+      <button type="submit">筛选</button>
+      <a class="reset" href="/admin/?tab=rag">重置</a>
+    </form>
+
+    <table>
+      <thead><tr>
+        <th style="width:56px">ID</th><th>标题</th><th style="width:110px">来源</th>
+        <th style="width:64px">年份</th><th style="width:70px">片段</th><th style="width:170px">入库时间</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rag_rows %}
+        <tr>
+          <td>{{ r.id }}</td>
+          <td>{{ r.title or '（无标题）' }}
+            {% if r.chunks %}
+            <details class="log-detail"><summary>查看内容（{{ r.chunks|length }} 段）</summary>
+              {% for c in r.chunks %}<pre>{{ c.section }}：{{ c.text }}</pre>{% endfor %}
+            </details>
+            {% endif %}
+          </td>
+          <td>{{ r.source or '—' }}</td>
+          <td>{{ r.year or '—' }}</td>
+          <td>{{ r.chunk_count }}</td>
+          <td class="hint">{{ r.created_at or '—' }}</td>
+        </tr>
+      {% endfor %}
+      {% if not rag_rows %}
+        <tr><td colspan="6" class="empty">知识库为空（或没有匹配项）</td></tr>
+      {% endif %}
+      </tbody>
+    </table>
+
+    <div class="pager">
+      <a class="{{ 'disabled' if rag_page <= 1 else '' }}" href="{{ rag_prev_url }}">上一页</a>
+      <span>第 {{ rag_page }} / {{ rag_pages }} 页 · 共 {{ rag_total }} 篇</span>
+      <a class="{{ 'disabled' if rag_page >= rag_pages else '' }}" href="{{ rag_next_url }}">下一页</a>
+    </div>
+
+    <div class="foot">
+      <span>即 RAG 检索所用语料：论文题录 + 摘要片段（MySQL FULLTEXT ngram 索引）。</span>
+      <a class="back" href="/">返回首页</a>
+    </div>
+  </div>
+
   {% else %}
   <div class="card">
     {% if load_error %}<div class="error">{{ load_error }}</div>{% endif %}
@@ -1257,6 +1330,50 @@ def _admin_log_url(page, level, module, q):
     return "/admin/?" + "&".join(params)
 
 
+def _admin_rag_url(page, q):
+    """拼 RAG 知识库翻页链接（保留关键词）。"""
+    params = ["tab=rag", "page=%d" % max(1, int(page))]
+    if q:
+        params.append("q=" + quote(q))
+    return "/admin/?" + "&".join(params)
+
+
+def _admin_rag_page(q, page, size=20):
+    """分页取 RAG 文档 + 每篇的片段内容（管理员只读查看）。"""
+    conn = db.get_db()
+    try:
+        where, args = "", []
+        if q:
+            where = " WHERE (title LIKE ? OR source LIKE ? OR source_key LIKE ?)"
+            like = "%" + q + "%"
+            args = [like, like, like]
+        total_row = conn.execute(
+            "SELECT COUNT(*) AS n FROM rag_docs" + where, tuple(args)).fetchone()
+        total = int(total_row["n"] or 0)
+        pages = max(1, (total + size - 1) // size)
+        page = min(max(1, int(page)), pages)
+        rows = conn.execute(
+            "SELECT id, title, source, year, source_key, created_at FROM rag_docs" + where +
+            " ORDER BY id DESC LIMIT ? OFFSET ?",
+            tuple(args) + (size, (page - 1) * size)).fetchall()
+        rows = [dict(r) for r in rows]
+        ids = [r["id"] for r in rows]
+        cmap = {}
+        if ids:
+            ph = ",".join(["?"] * len(ids))
+            for c in conn.execute(
+                    "SELECT doc_id, section, text FROM rag_chunks WHERE doc_id IN (" + ph + ")"
+                    " ORDER BY doc_id, seq, id", tuple(ids)).fetchall():
+                cmap.setdefault(c["doc_id"], []).append(
+                    {"section": c["section"] or "", "text": c["text"] or ""})
+        for r in rows:
+            r["chunks"] = cmap.get(r["id"], [])
+            r["chunk_count"] = len(r["chunks"])
+        return {"rows": rows, "page": page, "pages": pages, "total": total}
+    finally:
+        conn.close()
+
+
 @app.get("/admin/")
 def admin_page():
     if session.get("admin_ok"):
@@ -1280,6 +1397,27 @@ def admin_page():
                 keep_rows=runlog.MAX_ROWS,
                 prev_url=_admin_log_url(data["page"] - 1, level, module, keyword),
                 next_url=_admin_log_url(data["page"] + 1, level, module, keyword))
+        elif tab == "rag":
+            q = (request.args.get("q") or "").strip()
+            try:
+                page = int(request.args.get("page") or 1)
+            except (TypeError, ValueError):
+                page = 1
+            data = _admin_rag_page(q, page, size=20)
+            return _admin_response(
+                _ADMIN_DASHBOARD_HTML, tab="rag",
+                admin_user=ADMIN_USER,
+                rag_stats=rag.stats(),
+                rag_rows=data["rows"], rag_page=data["page"], rag_pages=data["pages"],
+                rag_total=data["total"], rag_q=q,
+                rag_prev_url=_admin_rag_url(data["page"] - 1, q),
+                rag_next_url=_admin_rag_url(data["page"] + 1, q),
+                users=[], count=0, load_error="",
+                logs={"rows": [], "page": 1, "pages": 1, "total": 0},
+                log_stats={}, err_count=0, warn_count=0,
+                levels=runlog.LEVELS, modules=runlog.MODULES,
+                f_level="", f_module="", f_q="", keep_rows=runlog.MAX_ROWS,
+                prev_url="/admin/?tab=logs", next_url="/admin/?tab=logs")
         users, load_error = _admin_users()
         return _admin_response(_ADMIN_DASHBOARD_HTML, tab="users",
                                users=users, count=len(users),
@@ -2517,13 +2655,16 @@ def chat():
             实测：移交工作流那一步，模型的回答从 `{"topic": "…", "query": "…",
             "sections": [...]}` 开始 —— 这是把工具的返回原样复读，不是给人看的话。
             改成给它散文形状的返回后仍偶发，所以在出口再兜一层：
-            只要回答以 `{` 或 `[` 开头，就静音后续 token，末尾用一句人话代替。
+            只把"真正的结构化 JSON"（对象 `{…}` 或对象数组 `[{…}]`）当复读并静音。
+            **不能**把任何以 `[` 开头的回答都静音：带 [编号] 引用的正常回答（如
+            "[1] 根据…"）一旦被误判，整轮 token 会被吞、改成末尾整段补发，
+            看起来就"不再流式"（非思考模式的快速回答尤其容易命中）。
             前端本来就有结构化渲染（方案卡 / 论文卡片），不需要正文再复读一遍。
             """
             if state["muted"]:
                 return True
             head = state["answer"].lstrip()
-            if head[:1] in ("{", "["):
+            if head.startswith("{") or head.startswith("[{"):
                 state["muted"] = True
             return state["muted"]
 
@@ -2593,6 +2734,12 @@ def chat():
                         if papers:
                             state["papers"].extend(papers)
                             events.put(("papers", list(state["papers"])))
+                            # RAG 融合：把本轮检索到的论文沉淀进知识库，供后续基于库的问答/
+                            # 回填复用。入库失败绝不能影响本轮对话，所以吞掉异常。
+                            try:
+                                rag.ingest_papers(papers)
+                            except Exception:  # noqa: BLE001
+                                pass
                         # 计算类工具的返回也带给前端（"科学计算"卡片用它展示真实数值）
                         calc = _calc_from_tool_output(content)
                         if calc:
@@ -3382,6 +3529,71 @@ def api_memory_delete():
 
 
 # ═══════════════════════════════════════════════════════════════
+#  检索增强问答（RAG，一期）
+# ═══════════════════════════════════════════════════════════════
+# 语料是「已经检索到的论文元数据」（题录 + 摘要），不是全文；检索层在
+# core/rag.py，实现与取舍写在那个文件开头：
+#   POST   /api/rag/ask     问题 → BM25 TopK → DeepSeek 带引用回答
+#   POST   /api/rag/ingest  论文入库；传 backfill=1 时从历史对话/工作流回填
+#   GET    /api/rag/stats   语料规模
+#   DELETE /api/rag         清空语料
+# 没有命中时不调模型，直接回答"资料不足"（CRAG 的兜底分支，省一次调用）。
+@app.post("/api/rag/ask")
+@login_required
+def api_rag_ask():
+    data = request.get_json(force=True, silent=True) or {}
+    query = (data.get("query") or data.get("q") or "").strip()
+    if not query:
+        return jsonify({"success": False, "error": "query 不能为空"}), 400
+    try:
+        k = int(data.get("k") or rag.DEFAULT_K)
+    except (TypeError, ValueError):
+        k = rag.DEFAULT_K
+    try:
+        res = rag.ask(query, k=k)
+    except Exception as e:  # noqa: BLE001
+        runlog.warn("rag", "问答失败：%s" % query[:40],
+                    user_id=session.get("user_id"),
+                    detail={"error": "%s: %s" % (type(e).__name__, str(e)[:120])})
+        return jsonify({"success": False, "error": f"{type(e).__name__}: {e}"}), 500
+    return jsonify(res), (200 if res.get("success") else 503)
+
+
+@app.post("/api/rag/ingest")
+@login_required
+def api_rag_ingest():
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        if data.get("backfill") in (True, 1, "1", "true", "yes"):
+            res = rag.ingest_history()
+        else:
+            res = rag.ingest_papers(data.get("papers") or [])
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"success": False, "error": f"{type(e).__name__}: {e}"}), 500
+    if not res.get("success"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.get("/api/rag/stats")
+@login_required
+def api_rag_stats():
+    try:
+        return jsonify({"success": True, **rag.stats()})
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"success": False, "error": f"{type(e).__name__}: {e}"}), 500
+
+
+@app.delete("/api/rag")
+@login_required
+def api_rag_clear():
+    try:
+        return jsonify({"success": True, "deleted": rag.clear()})
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"success": False, "error": f"{type(e).__name__}: {e}"}), 500
+
+
+# ═══════════════════════════════════════════════════════════════
 #  朗读（TTS）
 # ═══════════════════════════════════════════════════════════════
 # 三件事：告诉前端「能读什么」（options）、合成一段（POST /api/tts）、
@@ -3519,7 +3731,7 @@ if __name__ == "__main__":
     if info["backend"] != "deepseek":
         print("   ⚠️ 当前未配置 DeepSeek API Key（DEEPSEEK_API_KEY），"
               "请在 .env 里填写后重新启动")
-    print(f"   👤 账号文件：accounts.json（{account_count} 个账号"
+    print(f"   🗄️ 数据库：MySQL（{account_count} 个账号"
           + (f"：{', '.join(account_names)}" if account_names else "，还没有账号，页面上注册即可")
           + "）")
     print(f"   🍪 保持登录：{LOGIN_DAYS} 天（勾选「记住我」后生效，可设 LOGIN_DAYS 调整）")

@@ -26,6 +26,9 @@ import secrets
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bootstrap_env import ensure_writable_temp  # noqa: E402
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 项目根
 ENV_PATH = os.path.join(HERE, ".env")
 EXAMPLE = os.path.join(HERE, ".env.example")
@@ -41,9 +44,75 @@ REQUIRED_MODULES = [
     ("requests", "requests"),
     ("dotenv", "python-dotenv"),
     ("bcrypt", "bcrypt"),
+    ("pymysql", "pymysql"),
 ]
 
 MIRROR = "https://pypi.tuna.tsinghua.edu.cn/simple"
+
+
+def _load_env_file():
+    """把 .env 读进 os.environ（不覆盖已有变量）。"""
+    if not os.path.isfile(ENV_PATH):
+        return
+    try:
+        with open(ENV_PATH, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                if key and key not in os.environ:
+                    os.environ[key] = value.strip()
+    except OSError:
+        pass
+
+
+def _mysql_port_open():
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", 3306), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def ensure_mysql():
+    """本机 MySQL 没起来就先拉起来（双击一键启动即可，不用另外开 MySQL）。"""
+    _load_env_file()
+    if _mysql_port_open():
+        say("✓ MySQL 已在运行")
+        return True
+    home = (os.getenv("MYSQL_HOME") or "").strip()
+    data = (os.getenv("MYSQL_DATADIR") or "").strip()
+    mysqld = os.path.join(home, "bin", "mysqld.exe") if home else ""
+    if not (mysqld and os.path.isfile(mysqld) and data):
+        say("⚠️ 未配置本机 MySQL：请在 .env 里设置 MYSQL_HOME 与 MYSQL_DATADIR")
+        return False
+    try:
+        os.makedirs(data, exist_ok=True)
+    except OSError:
+        pass
+    say("正在启动 MySQL…（%s）" % home)
+    err_log = os.path.join(os.path.dirname(data.rstrip("\\/")), "error.log")
+    flags = 0x00000008 if os.name == "nt" else 0   # DETACHED_PROCESS
+    try:
+        subprocess.Popen(
+            [mysqld, "--basedir=" + home, "--datadir=" + data,
+             "--port=3306", "--bind-address=127.0.0.1", "--log-error=" + err_log],
+            cwd=home, creationflags=flags,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as e:  # noqa: BLE001
+        say("⚠️ MySQL 启动失败：%s: %s" % (type(e).__name__, e))
+        return False
+    import time
+    for _ in range(40):
+        time.sleep(0.5)
+        if _mysql_port_open():
+            say("✓ MySQL 已启动")
+            return True
+    say("⚠️ MySQL 启动超时，请查看 %s" % err_log)
+    return False
 
 
 def say(text=""):
@@ -62,6 +131,8 @@ def missing_deps():
 
 def ensure_deps():
     """装依赖。返回 True 表示可用。"""
+    # pip 解压/下载都要写临时文件；系统 TEMP 不可写时先切到项目内的 .pkgtmp
+    ensure_writable_temp()
     lack = missing_deps()
     if not lack:
         say("✓ 依赖已就绪，跳过安装")
@@ -171,6 +242,8 @@ def main():
         return 1
     if ensure_env():
         return 0
+
+    ensure_mysql()   # 本机 MySQL 没起来就先拉起；失败交给自检报具体原因
 
     say("")
     say("正在自检环境…")

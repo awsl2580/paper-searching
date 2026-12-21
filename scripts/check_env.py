@@ -125,31 +125,26 @@ def main():
     if token.lower().startswith("bearer"):
         warn("API Key 里带了 Bearer", "程序会自己加 Authorization: Bearer", "去掉 Bearer 前缀")
 
-    # ── 4. 数据与账号 ──────────────────────────────────────
-    say("\n[4] 数据与账号")
-    acc_path = os.path.join(HERE, "accounts.json")
-    if os.path.isfile(acc_path):
-        try:
-            import json
-            with open(acc_path, encoding="utf-8") as f:
-                users = (json.load(f) or {}).get("users") or []
-            ok("accounts.json（账号文件）", "%d 个账号：%s" % (
-                len(users), "、".join(u.get("username", "?") for u in users[:5]) or "无"))
-            if any("@@" in (u.get("password") or "") for u in users):
-                warn("密码字段看起来不像哈希", "请勿手工改成明文密码")
-        except Exception as e:
-            warn("读 accounts.json 失败", "%s: %s" % (type(e).__name__, e))
-    else:
-        warn("还没有 accounts.json",
-             "第一次注册账号时会自动创建（密码只存 bcrypt 哈希）；备份时拷它就行")
-
-    db_path = os.path.join(HERE, "literature.db")
-    if os.path.isfile(db_path):
-        size = os.path.getsize(db_path)
-        ok("literature.db 存在", "%.1f KB（收藏 / 对话 / 研究记忆）" % (size / 1024))
-    else:
-        warn("还没有 literature.db", "第一次启动会自动创建（收藏、对话记录、研究记忆）",
-             "启动一次后就会生成，注意别删它")
+    # ── 4. 数据库与账号（MySQL）────────────────────────────
+    say("\n[4] 数据库与账号")
+    try:
+        import mysqldb as mdb
+        import accounts
+        alive, err = mdb.ping()
+        if alive:
+            cfg = mdb.config()
+            ok("MySQL 连接", "%s:%s/%s" % (cfg["host"], cfg["port"], cfg["database"]))
+            try:
+                n = accounts.count_users()
+                names = [u["username"] for u in accounts.list_users(5)]
+                ok("users 表", "%d 个账号：%s" % (n, "、".join(names) or "无"))
+            except Exception as e:  # noqa: BLE001
+                warn("读取用户失败", "%s: %s" % (type(e).__name__, e))
+        else:
+            bad("MySQL 连接失败", err,
+                "确认 MySQL 已启动，并检查 .env 里的 MYSQL_HOST/PORT/USER/PASSWORD/DATABASE")
+    except Exception as e:  # noqa: BLE001
+        warn("MySQL 检查跳过", "%s: %s" % (type(e).__name__, e))
 
     # ── 5. 科学计算工具（MCP）──────────────────────────────
     say("\n[5] 科学计算工具")

@@ -46,6 +46,7 @@ PY_TESTS = [
     ("朗读（Markdown 清洗/长文裁剪/参数归一/缓存键/引擎状态）", "test_tts.py"),
     ("名词解释接口（校验/结构归一化/模型失败降级）", "test_term_api.py"),
     ("摘要润色（必须重写/相似度重试/改动说明）", "test_polish.py"),
+    ("检索增强问答（题录+摘要入库/中文2-gram/BM25排序/LIKE兜底/引用）", "test_rag.py"),
 ]
 JS_TESTS = [
     ("前端参考文献作者格式（与后端规则一致）", "test_frontend_authors.js"),

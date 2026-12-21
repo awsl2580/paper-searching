@@ -2895,6 +2895,135 @@
         .mini-modal-box h3 { margin: 0 0 4px; font-size: 16px; color: #16233a; }
         .mini-modal-sub { margin: 0 0 14px; font-size: 12.5px; color: #7b8798; }
 
+        /* ── 问文献库（RAG）：检索论文题录 + 摘要后作答 ────────── */
+        .rag-box {
+            width: min(680px, 100%);
+            max-height: 86vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .rag-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .rag-close {
+            border: none;
+            background: transparent;
+            font-size: 15px;
+            line-height: 1;
+            color: #8d99a8;
+            cursor: pointer;
+            padding: 2px 4px;
+        }
+        .rag-close:hover { color: #d9534f; }
+        .rag-controls {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        .rag-controls textarea {
+            flex: 1 1 auto;
+            min-height: 44px;
+            max-height: 140px;
+            resize: vertical;
+            padding: 10px 12px;
+            border: 1px solid #d8dee9;
+            border-radius: 12px;
+            font-size: 13.5px;
+            line-height: 1.5;
+            font-family: inherit;
+            outline: none;
+        }
+        .rag-controls textarea:focus { border-color: #4f7df3; }
+        .rag-ask-btn {
+            flex: 0 0 auto;
+            height: 44px;
+            padding: 0 18px;
+            border-radius: 12px;
+        }
+        .rag-ask-btn:disabled { opacity: .6; cursor: default; }
+        .rag-tools {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 8px;
+            min-height: 20px;
+        }
+        .rag-link {
+            border: none;
+            background: none;
+            padding: 0;
+            color: #2b4acb;
+            font-size: 12.5px;
+            cursor: pointer;
+        }
+        .rag-link:hover { text-decoration: underline; }
+        .rag-link:disabled { color: #9aa5b5; cursor: default; text-decoration: none; }
+        .rag-tip { font-size: 12px; color: #8b97a7; }
+        .rag-result {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #eef1f6;
+            overflow-y: auto;
+            font-size: 13.5px;
+            line-height: 1.7;
+            color: #263448;
+        }
+        .rag-result .placeholder { color: #b6bfcc; font-size: 12.5px; }
+        .rag-answer { white-space: pre-wrap; word-break: break-word; }
+        .rag-err { color: #e74c5e; margin-bottom: 8px; }
+        .rag-hits { margin-top: 14px; }
+        .rag-hits-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #7b8798;
+            margin-bottom: 8px;
+        }
+        .rag-hit {
+            border: 1px solid #eef1f6;
+            border-radius: 10px;
+            padding: 8px 10px;
+            margin-bottom: 8px;
+            background: #fafbfe;
+        }
+        .rag-hit summary {
+            cursor: pointer;
+            font-size: 12.5px;
+            color: #3a4a63;
+            outline: none;
+        }
+        .rag-hit-body {
+            margin-top: 8px;
+            font-size: 12.5px;
+            color: #55637a;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .rag-hit-meta { margin-top: 6px; font-size: 11.5px; color: #99a3b2; }
+        html[data-theme="dark"] .rag-controls textarea {
+            background: #131c26;
+            border-color: #2c3949;
+            color: #dbe3f0;
+        }
+        html[data-theme="dark"] .rag-link { color: #8fb0ff; }
+        html[data-theme="dark"] .rag-link:disabled { color: #6b7788; }
+        html[data-theme="dark"] .rag-tip,
+        html[data-theme="dark"] .rag-hits-title,
+        html[data-theme="dark"] .rag-hit-meta { color: #93a2b6; }
+        html[data-theme="dark"] .rag-result {
+            border-top-color: #2a3644;
+            color: #dbe3f0;
+        }
+        html[data-theme="dark"] .rag-result .placeholder { color: #8494a8; }
+        html[data-theme="dark"] .rag-hit {
+            background: #141d28;
+            border-color: #2c3949;
+        }
+        html[data-theme="dark"] .rag-hit summary { color: #c3cfe0; }
+        html[data-theme="dark"] .rag-hit-body { color: #aab8ca; }
+
         /* ── 显示方式询问框（小窗 / 对话框）────────────────────── */
         .mode-box { width: min(520px, 100%); }
         .mode-choice {
@@ -4321,6 +4450,7 @@
                      是为了让 textarea 保持"纯文本"，粘贴大图不会把它撑爆 -->
                 <button type="button" class="btn-attach" id="attachBtn"
                         onclick="pickFiles()" title="上传图片或 PDF（可拖拽、可粘贴）">📎</button>
+
                 <input type="file" id="fileInput" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
                        style="display:none" onchange="onFilesPicked(this.files)" />
                 <textarea id="input" rows="1" placeholder="输入关键词或问题...（可粘贴截图 / 拖入图片或 PDF）" onkeydown="handleKeydown(event)"></textarea>
@@ -4576,6 +4706,7 @@
             <div class="settings-body" id="settingsBody"></div>
         </div>
     </div>
+
 
     <script>
         let isLoggedIn = false;
@@ -5380,31 +5511,14 @@
                     body: JSON.stringify(body),
                     credentials: 'include',
                 });
-                const data = await resp.json();
+                // 注意不能直接 resp.json()：服务端 500 时返回的是 HTML 错误页，
+                // 解析失败会显示成"网络错误，请检查服务器是否运行"，把真实的
+                // 服务端原因（比如 accounts.json 写不进去）盖掉。
+                const parsed = await readApiResponse(resp);
+                const data = parsed.data || {};
 
-                if (data.success) {
-                    // 注册成功时服务端会**直接把我们登录**（省一步），
-                    // 所以注册与登录在这里走同一套收尾逻辑。
-                    authSuccess.textContent = data.message
-                        || (isRegisterMode ? '注册成功，已自动登录' : '登录成功！');
-                    currentUser = data.user || { username: username };
-                    isLoggedIn = true;
-                    authPassword.value = '';
-                    authConfirmPassword.value = '';
-                    updateUserBadge();
-                    updateSidebarVisibility();
-                    if (data.expires_days) {
-                        authSuccess.textContent += '（本机保持登录 ' + data.expires_days + ' 天）';
-                    }
-                    setTimeout(async () => {
-                        messageHistory = [];
-                        activeConversationId = null;
-                        renderHistory();
-                        closeAuthDropdown();
-                        await loadConversations();
-                    }, 600);
-                } else {
-                    authError.textContent = data.error || '操作失败';
+                if (!data.success) {
+                    authError.textContent = data.error || parsed.error || '操作失败';
                     // 后端能确认"本机没有这个账号"时，直接把下一步告诉用户
                     if (data.hint && data.action === 'register') {
                         setTimeout(function () {
@@ -5416,7 +5530,29 @@
                     } else if (data.hint) {
                         loadLocalAccounts();
                     }
+                    return;
                 }
+
+                // 注册成功时服务端会**直接把我们登录**（省一步），
+                // 所以注册与登录在这里走同一套收尾逻辑。
+                authSuccess.textContent = data.message
+                    || (isRegisterMode ? '注册成功，已自动登录' : '登录成功！');
+                currentUser = data.user || { username: username };
+                isLoggedIn = true;
+                authPassword.value = '';
+                authConfirmPassword.value = '';
+                updateUserBadge();
+                updateSidebarVisibility();
+                if (data.expires_days) {
+                    authSuccess.textContent += '（本机保持登录 ' + data.expires_days + ' 天）';
+                }
+                setTimeout(async () => {
+                    messageHistory = [];
+                    activeConversationId = null;
+                    renderHistory();
+                    closeAuthDropdown();
+                    await loadConversations();
+                }, 600);
             } catch (e) {
                 authError.textContent = '网络错误，请检查服务器是否运行';
                 console.error(e);
@@ -8044,6 +8180,7 @@
                 (d.read_more ? '<div class="term-foot">💡 ' + escapeHtml(d.read_more) + '</div>' : '');
         }
 
+
         async function explainTerm() {
             const inputEl = document.getElementById('termInput');
             const ctxEl = document.getElementById('termContext');
@@ -10590,6 +10727,7 @@
             });
         }
 
+
         authPromptModal.addEventListener('click', function(e) {
             if (e.target === authPromptModal) closeAuthPrompt();
         });
@@ -10653,6 +10791,7 @@
                 // 弹窗优先关：设置
                 const st = document.getElementById('settingsModal');
                 if (st && st.classList.contains('show')) { closeSettings(); return; }
+
                 const ap = document.getElementById('authPage');
                 if (ap && ap.style.display !== 'none') { skipAuth(); return; }
                 const fm = document.getElementById('featureMenu');

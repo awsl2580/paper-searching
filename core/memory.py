@@ -60,45 +60,17 @@ HALF_LIFE_DAYS = 180.0
 _SCHEMA_LOCK = threading.Lock()
 _SCHEMA_READY = False
 
-_SCHEMA = [
-    """
-    CREATE TABLE IF NOT EXISTS research_memory
-    (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER,
-        scope TEXT NOT NULL DEFAULT '',
-        kind TEXT NOT NULL DEFAULT 'note',
-        text TEXT NOT NULL,
-        tags TEXT DEFAULT '',
-        weight REAL DEFAULT 1.0,
-        ref TEXT DEFAULT '',
-        hits INTEGER DEFAULT 0,
-        fingerprint TEXT DEFAULT '',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    """,
-    "CREATE INDEX IF NOT EXISTS idx_memory_user ON research_memory(user_id, scope)",
-    "CREATE INDEX IF NOT EXISTS idx_memory_fp ON research_memory(fingerprint)",
-]
-
-
 def ensure_schema():
-    """建表（幂等）。单测和 CLI 直接导入本模块时也能用。"""
+    """建表（幂等）。MySQL 版把 DDL 交给 mysqldb（里面已包含 research_memory）。"""
     global _SCHEMA_READY
     if _SCHEMA_READY:
         return
     with _SCHEMA_LOCK:
         if _SCHEMA_READY:
             return
-        conn = db.get_db()
-        try:
-            cur = conn.cursor()
-            for stmt in _SCHEMA:
-                cur.execute(stmt)
-            conn.commit()
-        finally:
-            conn.close()
+        import mysqldb as mdb
+        if not mdb.table_exists("research_memory"):
+            mdb.init_schema()
         _SCHEMA_READY = True
 
 
@@ -181,7 +153,7 @@ def remember(user_id, text, scope="", kind=DEFAULT_KIND, tags=None,
             new_weight = min(3.0, float(row["weight"] or 1.0) + 0.1)
             cur.execute(
                 "UPDATE research_memory SET weight = ?, hits = hits + 1, "
-                "updated_at = strftime('%Y-%m-%d %H:%M:%f','now') WHERE id = ?",
+                "updated_at = NOW(6) WHERE id = ?",
                 (new_weight, row["id"]))
             conn.commit()
             return {"id": row["id"], "created": False, "fingerprint": fp}

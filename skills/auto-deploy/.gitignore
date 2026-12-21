@@ -1,0 +1,5 @@
+auto-deploy-skill-optimization-prompts.md
+tests/
+.auto-deploy/
+__pycache__/
+*.pyc

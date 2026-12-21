@@ -49,16 +49,77 @@ def _say(text=""):
         print(safe, flush=True)
 
 
+def _boot_log_path():
+    """给 _capture 找一个可写的日志落点。
+
+    优先系统临时目录。但实测有环境（安全软件收紧 TEMP、受限账户、
+    便携版 Python）里 `tempfile.mkstemp` 直接抛
+    `No usable temporary directory found`，于是连 venv 都没开始建就被
+    判成失败。这里退到项目根目录 —— 启动器只需要一个能写的文件。
+    """
+    try:
+        fd, path = tempfile.mkstemp(prefix="ai4s_boot_", suffix=".log")
+        os.close(fd)
+        return path
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        path = os.path.join(HERE, ".ai4s_boot_%d.log" % os.getpid())
+        with open(path, "w", encoding="utf-8"):
+            pass
+        return path
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def ensure_writable_temp():
+    """保证子进程有可用的临时目录（venv / pip 内部都要写临时文件）。
+
+    系统 TEMP/TMP/TMPDIR 一个都不可写时，改用项目下的 `.pkgtmp`，
+    并把这三个环境变量指过去，后面 subprocess 起的 pip 会自动继承。
+    返回最终使用的目录；都不可写时返回 ""。
+    """
+    def usable(d):
+        if not d or not os.path.isdir(d):
+            return False
+        probe = os.path.join(d, "_ai4s_probe_%d.tmp" % os.getpid())
+        try:
+            with open(probe, "w", encoding="utf-8") as f:
+                f.write("x")
+            os.remove(probe)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    for cand in (os.environ.get("TEMP"), os.environ.get("TMP"),
+                 os.environ.get("TMPDIR")):
+        if usable(cand):
+            return os.path.abspath(cand)
+
+    fallback = os.path.join(HERE, ".pkgtmp")
+    try:
+        os.makedirs(fallback, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        return ""
+    for key in ("TEMP", "TMP", "TMPDIR"):
+        os.environ[key] = fallback
+    tempfile.tempdir = fallback
+    return fallback
+
+
 def _capture(cmd, timeout, cwd=HERE):
     """跑子进程并把输出收进临时文件（返回码, 文本）。
 
     不用 `capture_output=True`：某些受限环境会禁止创建匿名管道
     （Windows 上报 `PermissionError: [WinError 5]`），那样会把
     "探测失败" 误判成 "venv 坏了"，进而误删一个本来能用的 venv。
-    写临时文件没有这个限制。
+    写临时文件没有这个限制。日志文件本身也找不到落点时，才退回管道。
     """
-    fd, path = tempfile.mkstemp(prefix="ai4s_boot_", suffix=".log")
-    os.close(fd)
+    path = _boot_log_path()
+    if not path:
+        p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=timeout)
+        return p.returncode, (p.stdout or b"").decode("utf-8", "replace")
     try:
         with open(path, "w", encoding="utf-8", errors="replace") as out:
             r = subprocess.run(cmd, cwd=cwd, stdout=out,
@@ -159,6 +220,27 @@ def rewrite_cfg(venv_dir, host_exe, host_ver):
     cfg["command"] = "%s -m venv %s" % (host_exe, venv_dir)
     cfg.setdefault("include-system-site-packages", "false")
     write_cfg(cfg_path, cfg)
+
+
+def cfg_aligned(cfg_path, host_exe, host_ver):
+    """pyvenv.cfg 是否已经指向当前宿主的解释器。
+
+    已经对齐就不用再写一遍：有的环境里 Python 进程没有写权限
+    （只读沙箱、安全策略），"写失败"会被误判成"venv 不可用"进而触发重建，
+    而重建同样写不了，于是明明能用的环境被判定为启动失败。
+    """
+    if not os.path.isfile(cfg_path):
+        return False
+    cfg = read_cfg(cfg_path)
+    if not cfg.get("home") or not cfg.get("executable"):
+        return False
+
+    def norm(p):
+        return os.path.normcase(os.path.abspath(p)).rstrip("\\/")
+
+    return (norm(cfg["home"]) == norm(os.path.dirname(host_exe))
+            and norm(cfg["executable"]) == norm(host_exe)
+            and same_minor(version_tuple(cfg.get("version", "")), host_ver))
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -290,11 +372,17 @@ def ensure_venv(venv_dir, host_exe, host_ver, quiet=False):
         note("  Python 版本过低：需要 %d.%d 及以上。" % MIN_PYTHON)
         return False
 
+    # venv / pip 内部都要写临时文件；系统 TEMP 不可写时先切到项目内的 .pkgtmp
+    ensure_writable_temp()
+
     cfg_path = os.path.join(venv_dir, "pyvenv.cfg")
     current = venv_works(venv_dir)
 
     # ① venv 能启动，且与宿主 Python 同一 major.minor：只重定向
     if current is not None and same_minor(current, host_ver):
+        if cfg_aligned(cfg_path, host_exe, host_ver):
+            note("  .venv 已对齐：%s" % host_exe)
+            return True
         if _rewrite_or_note(venv_dir, host_exe, host_ver, note) \
                 and venv_works(venv_dir) is not None:
             note("  .venv 已对齐：%s" % host_exe)
