@@ -328,7 +328,8 @@ ok("处理附件后没有文件被改写",
    all(after[k] == before[k] for k in before if k in after), "有文件 mtime 变化")
 
 tables = [r[0] for r in db.get_db().execute(
-    "SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+    "SELECT table_name AS t FROM information_schema.tables "
+    "WHERE table_schema = DATABASE()").fetchall()]
 ok("数据库里没有附件/图片相关的表",
    not any("attach" in t.lower() or "image" in t.lower() for t in tables), tables)
 

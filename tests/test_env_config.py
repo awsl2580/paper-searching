@@ -175,6 +175,21 @@ print("MODEL", os.environ.get("DEEPSEEK_MODEL"))
     ok("没有别处兜底提供 Key", c.get("KEY_LEN") == "0", c.get("KEY_LEN"))
     ok("覆盖项仍生效", c.get("TIMEOUT") == "55", c.get("TIMEOUT"))
 
+    # ── 4b. mysqldb.load_env 也认 .env.local（原来只读 .env）───────
+    # 这四项（MYSQL_*）就是通过它读的：只写 .env.local 时曾经读不到。
+    mcode = (
+        "import os, sys\n"
+        "sys.path.insert(0, r'%s')\n"
+        "sys.path.insert(0, os.path.join(r'%s', 'core'))\n"
+        "os.environ.pop('API_TIMEOUT', None)\n"
+        "import mysqldb\n"
+        "mysqldb.load_env()\n"
+        "print('TIMEOUT', os.environ.get('API_TIMEOUT'))\n"
+    ) % (ROOT, ROOT)
+    mt = kv(run_probe(mcode))
+    ok("mysqldb.load_env 也读 .env.local（TIMEOUT 取到 55）",
+       mt.get("TIMEOUT") == "55", mt.get("TIMEOUT"))
+
 finally:
     # 还原使用者真实的配置文件
     if os.path.exists(LOCAL):

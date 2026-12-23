@@ -77,7 +77,8 @@ ok("未登录时不落库 id 为 None",
 ok("未登录也触发回调", len(anon_seen) == 1, len(anon_seen))
 
 # 规划炸了不能把整轮对话带崩
-def boom(goal):
+# v6 起 plan_workflow 多了 memory_hint 参数（长周期记忆的提示块），桩要跟着接
+def boom(goal, memory_hint=""):
     raise RuntimeError("模型超时")
 wf.plan_workflow = boom
 bad = json.loads(tool.invoke({"goal": "随便一个够长的研究目标"}))

@@ -167,7 +167,9 @@ ok("清空后为 0", memory.stats(USER)["total"] == 0, memory.stats(USER)["total
 
 # 记忆表在 init_db 里也建了（老库升级场景）
 conn = db.get_db()
-cols = [r[1] for r in conn.execute("PRAGMA table_info(research_memory)").fetchall()]
+cols = [r[0] for r in conn.execute(
+    "SELECT column_name AS c FROM information_schema.columns "
+    "WHERE table_schema = DATABASE() AND table_name = 'research_memory'").fetchall()]
 conn.close()
 ok("research_memory 表字段齐全",
    {"user_id", "scope", "kind", "text", "weight", "hits", "fingerprint"} <= set(cols), cols)

@@ -28,7 +28,7 @@ PY_TESTS = [
     ("聊天接口（SSE/论文卡片/任务移交/回答非空）", "test_chat_route.py"),
     ("账号持久化（注册即登录/重启后仍可登录/记住我/本机账号列表）", "test_local_accounts.py"),
     ("账号管理（改用户名/改密码/改头像/未登录拦截）", "test_account_settings.py"),
-    ("账号文件存储（accounts.json：落盘/哈希/迁移/原子写）", "test_accounts_file.py"),
+    ("账号存储（MySQL users 表：哈希/改名改密/列表/迁移兼容）", "test_accounts_file.py"),
     ("新数据源（Crossref/Europe PMC/DOAJ 字段归一化）", "test_new_sources.py"),
     ("工作流流式推送与抽取并发", "test_streaming.py"),
     ("端到端冒烟（静态白名单/鉴权/跨用户隔离）", "test_smoke.py"),
@@ -73,6 +73,9 @@ CHILD_ENV = dict(os.environ)
 CHILD_ENV.setdefault("DEEPSEEK_API_KEY", "sk-dummy")
 CHILD_ENV.setdefault("FLASK_SECRET_KEY", "test-secret-key-" + "0" * 40)
 CHILD_ENV["PYTHONIOENCODING"] = "utf-8"
+# v6 起数据库是 MySQL；测试统一用独立的 ai4s_test 库，绝不碰业务库 ai4s
+# （每个用例 import _writable_temp 时还会再清一次表）
+CHILD_ENV["MYSQL_DATABASE"] = os.environ.get("MYSQL_TEST_DATABASE") or "ai4s_test"
 
 failures = []
 print("=" * 68)

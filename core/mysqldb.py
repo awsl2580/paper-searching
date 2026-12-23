@@ -27,8 +27,8 @@ DDL 全部集中在本文件的 `_SCHEMA`，用 MySQL 语法写：
 * `rag_chunks.text` 上建 `FULLTEXT ... WITH PARSER ngram`，默认
   `ngram_token_size=2`，正好对应原来手工实现的 2-gram 中文分词。
 
-连接配置从项目根 `.env` 读（`MYSQL_HOST/PORT/USER/PASSWORD/DATABASE`），
-不依赖 dotenv，脚本单独跑也能用。
+连接配置从项目根 `.env` → `.env.local` 读（`MYSQL_HOST/PORT/USER/PASSWORD/DATABASE`），
+后者覆盖前者；不依赖 dotenv，脚本单独跑也能用。
 """
 
 from __future__ import annotations
@@ -46,26 +46,37 @@ _ENV_LOADED = False
 
 
 def load_env():
-    """读项目根 .env（不覆盖已有的环境变量）。"""
+    """读项目根 `.env` → `.env.local`（后者覆盖前者；不覆盖已有的环境变量）。
+
+    原来只读 `.env` —— 可其它配置（env_boot / envconfig）都是 `.env.local`
+    优先级更高。把 MYSQL_* 写进 `.env.local` 时别的模块认、这里不认，
+    排查起来非常迷惑。现在按同一套顺序读，系统环境变量仍然最优先。
+    """
     global _ENV_LOADED
     if _ENV_LOADED:
         return
     _ENV_LOADED = True
-    path = os.path.join(_ROOT, ".env")
-    if not os.path.isfile(path):
-        return
-    try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, value = line.split("=", 1)
-                key = key.strip()
-                if key and key not in os.environ:
-                    os.environ[key] = value.strip()
-    except OSError:
-        pass
+    prior = set(os.environ)          # 进程里本来就有的，不覆盖
+    values = {}
+    for name in (".env", ".env.local"):   # 后读的 .env.local 覆盖 .env
+        path = os.path.join(_ROOT, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, value = line.split("=", 1)
+                    key = key.strip()
+                    if key:
+                        values[key] = value.strip()
+        except OSError:
+            pass
+    for key, value in values.items():
+        if key not in prior:
+            os.environ[key] = value
 
 
 def config():

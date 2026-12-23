@@ -14,7 +14,6 @@
   4. 老库（没有 papers 列）启动时自动补列，老消息仍能读。
 """
 import os
-import sqlite3
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -87,7 +86,7 @@ ok("user 消息的 papers 是空列表", msgs[0]["papers"] == [], msgs[0]["paper
 ok("别的用户读不到这段会话", db.get_conversation_messages(8, cid) == (None, []))
 
 # ── 脏数据：papers 列是坏 JSON 时，读成 [] 而不是抛异常 ──
-conn = sqlite3.connect(db.DB_PATH)
+conn = db.get_db()
 conn.execute("UPDATE conversation_messages SET papers = ? WHERE role = 'assistant'", ("{not json",))
 conn.commit()
 conn.close()
@@ -108,33 +107,20 @@ ok("接口把 papers 带出来（前端据此重建卡片）",
    and rows[-1]["papers"][0].get("id") == "abc123",
    rows[-1] if rows else None)
 
-# ── 老库升级：没有 papers 列的库，init_db 后自动补列 ──
-legacy = temp_db_path("_tmp_history_legacy.db")
-conn = sqlite3.connect(legacy)
-conn.executescript(
-    "CREATE TABLE conversation_messages ("
-    " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-    " conversation_id INTEGER NOT NULL,"
-    " role TEXT NOT NULL,"
-    " content TEXT NOT NULL,"
-    " created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);"
-)
-conn.execute("INSERT INTO conversation_messages (conversation_id, role, content) "
-             "VALUES (1, 'assistant', '这是升级前的老消息')")
-conn.commit()
+# ── 表结构：init_db 建出来的 conversation_messages 必须带 papers 列 ──
+# （v6 换 MySQL 后建表是 CREATE TABLE IF NOT EXISTS，没有"老库补列"这一步了）
+conn = db.get_db()
+cols = [r[0] for r in conn.execute(
+    "SELECT column_name AS c FROM information_schema.columns "
+    "WHERE table_schema = DATABASE() AND table_name = 'conversation_messages'").fetchall()]
 conn.close()
+ok("conversation_messages 有 papers 列", "papers" in cols, cols)
 
-db.DB_PATH = legacy
-db.init_db()
-cols = [row[1] for row in sqlite3.connect(legacy).execute(
-    "PRAGMA table_info(conversation_messages)")]
-ok("老库自动补上了 papers 列", "papers" in cols, cols)
-
-lcid = db.create_conversation(1, "老会话")
-ok("老库补列后还能建会话", lcid == 1, lcid)
+lcid = db.create_conversation(1, "没有 papers 的老消息")
+db.append_message(1, lcid, "assistant", "老消息不带 papers")
 _, old_msgs = db.get_conversation_messages(1, lcid)
-ok("老消息仍能读出来", len(old_msgs) == 1, len(old_msgs))
-ok("老消息没有 papers 时按空列表返回", old_msgs[0]["papers"] == [], old_msgs[0]["papers"])
+ok("没有 papers 的老消息按空列表返回",
+   bool(old_msgs) and old_msgs[0]["papers"] == [], old_msgs)
 
 # ── 落库入口：_persist_turn 要把 papers 一起写进去 ──
 db.DB_PATH = temp_db_path("_tmp_history_persist.db")

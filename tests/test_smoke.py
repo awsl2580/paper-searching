@@ -93,7 +93,8 @@ ok("工作流路由共 4 条", len(wf_routes) == 4, wf_routes)
 # 5. 数据库表结构齐全
 conn = db.get_db()
 tables = {r[0] for r in conn.execute(
-    "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    "SELECT table_name AS t FROM information_schema.tables "
+    "WHERE table_schema = DATABASE()").fetchall()}
 conn.close()
 for t in ("users", "search_history", "favorites", "conversations",
           "conversation_messages", "workflows", "workflow_steps"):
