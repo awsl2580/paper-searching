@@ -24,7 +24,7 @@
 | 端到端闭环 | 九步流水线，中断可续跑，单步失败不拖垮全链路 | `core/workflow.py`、`POST /api/workflow` |
 | MCP 封装科学计算工具 | `mcp/mcp_server.py`：stdio + JSON-RPC 2.0，`initialize`/`tools/list`/`tools/call`；外部 harness 可直接挂载 | `python mcp/mcp_server.py --list` |
 | 多智能体分工 | 8 个角色（首席研究员/检索员/精读员/假设提出者/实验设计师/计算员/审稿人/综述作家），模型分层调度 | `core/agents.py`、`core/workflow.py`（角色与九步流程） |
-| Agent Skills | 6 个 `SKILL.md`（文献调研/统计推断/谱图解析/假设设计/复现验证/多模态精读），按任务匹配后**只注入命中的技能** | `skills/`、`core/skills.py`（按任务匹配注入） |
+| Agent Skills | 6 个科研方法论 `SKILL.md`（文献调研/统计推断/谱图解析/假设设计/复现验证/多模态精读）+ 1 个部署技能 `auto-deploy`，按任务匹配后**只注入命中的技能** | `skills/`、`core/skills.py`（按任务匹配注入） |
 | 上下文工程与长周期记忆 | 结构化研究记忆（目标/结论/排除/开放问题/偏好）+ 可解释召回 + 预算控制 + **"记忆≠证据"** 约束 | `core/memory.py`、`GET /api/memory` |
 
 > 更细的能力对照（含"怎么在 3 分钟内自己验一遍"）见
@@ -135,7 +135,7 @@ flowchart LR
 │   └── dataio.py            #   CSV / TSV / Markdown 表格解析
 ├── providers/               # 多源文献检索（S2 / OpenAlex / Crossref / Europe PMC / DOAJ）
 ├── static/index.html        # 单文件前端（聊天 / 论文卡 / 文献表 / AI4S 工作流面板）
-├── skills/                  # 6 个 SKILL.md（方法论，可分发、可审查）
+├── skills/                  # 7 个 SKILL.md：6 个科研方法论 + auto-deploy（可分发、可审查）
 ├── tests/                   # 2004 项检查，不依赖 pytest
 ├── docs/                    # 功能说明 / 公网部署 / Live2D 形象设定
 ├── scripts/
