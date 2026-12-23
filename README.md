@@ -4,16 +4,17 @@
 > **多智能体协同** + **长周期记忆**，做「搜 · 读 · 想 · 做 · 算 · 验 · 写」全链条的
 > 科研智能体，跑通 **假设 → 实验 → 计算 → 验证 → 迭代** 的闭环。
 
-面向 **兴智杯 · 方向 1：AI4S 科学智能体**。项目不是"接个模型查论文"，而是把一次
-科学研究拆成可执行、可复核、可复现的九个步骤，并且**每一步的产出都带证据链**。
+这是一个开源社区项目：基于 DeepSeek 大模型与多智能体协作的科研智能体。
+它不是"接个模型查论文"，而是把一次科学研究拆成可执行、可复核、可复现的九个步骤，
+并且**每一步的产出都带证据链**。
 
 ---
 
-## 一、和赛题要求的对应关系（先看这张表）
+## 一、核心能力一览（先看这张表）
 
-| 赛题要求 | 本项目的落地 | 在哪看 |
+| 能力 | 本项目的实现 | 在哪看 |
 |----------|--------------|--------|
-| 必须基于 DeepSeek 大模型 | 主链路由 `core/llm.py` 统一到 DeepSeek API：`deepseek-V4.1-flash`（对话/批量/读图）、`deepseek-v4-pro`（推理/假设/审稿） | `core/llm.py`、`GET /api/models`、界面顶部模型徽章 |
+| 模型接入与切换 | 主链路由 `core/llm.py` 统一到 DeepSeek API：`deepseek-V4.1-flash`（对话/批量/读图）、`deepseek-v4-pro`（推理/假设/审稿） | `core/llm.py`、`GET /api/models`、界面顶部模型徽章 |
 | 搜：多源检索与筛选 | 5 个免费数据源并发 + 多检索式 + 跨源去重 + 相关度/影响力排序 | `providers/`、`workflow.step_search` |
 | 读：长文本与科学数据理解 | 分批并发抽取；多模态读图（论文截图/谱图/分子结构/实验照片/PDF） | `workflow.step_extract`、`core/attachments.py`、`skills/multimodal-science-reading` |
 | 假设生成与逻辑推导 | 可证伪假设：文献依据编号 + 变量 + **否定判据** + 预期结果 | `workflow.step_hypothesis`、报告第二节 |
@@ -21,13 +22,13 @@
 | 科学计算工具自主调用 | 29 个纯标准库科学计算工具，经 **MCP 协议**调用（统计检验/谱图/拟合/分子/设计） | `science/`、`mcp/mcp_server.py`、`mcp/mcp_client.py` |
 | 结果可复现验证与迭代 | **重算比对**（用 repro 参数再跑一遍）+ 证据核查 + 独立审稿 → pass/revise/reject，revise 自动返工 | `core/workflow.py`、`tests/test_ai4s_loop.py` |
 | 端到端闭环 | 九步流水线，中断可续跑，单步失败不拖垮全链路 | `core/workflow.py`、`POST /api/workflow` |
-| 鼓励 MCP 封装科学计算工具 | `mcp/mcp_server.py`：stdio + JSON-RPC 2.0，`initialize`/`tools/list`/`tools/call`；外部 harness 可直接挂载 | `python mcp/mcp_server.py --list` |
-| 鼓励多智能体分工 | 8 个角色（首席研究员/检索员/精读员/假设提出者/实验设计师/计算员/审稿人/综述作家），模型分层调度 | `core/agents.py`、`core/workflow.py`（角色与九步流程） |
-| 鼓励 Agent Skills | 6 个 `SKILL.md`（文献调研/统计推断/谱图解析/假设设计/复现验证/多模态精读），按任务匹配后**只注入命中的技能** | `skills/`、`core/skills.py`（按任务匹配注入） |
-| 鼓励上下文工程与长周期记忆 | 结构化研究记忆（目标/结论/排除/开放问题/偏好）+ 可解释召回 + 预算控制 + **"记忆≠证据"** 约束 | `core/memory.py`、`GET /api/memory` |
+| MCP 封装科学计算工具 | `mcp/mcp_server.py`：stdio + JSON-RPC 2.0，`initialize`/`tools/list`/`tools/call`；外部 harness 可直接挂载 | `python mcp/mcp_server.py --list` |
+| 多智能体分工 | 8 个角色（首席研究员/检索员/精读员/假设提出者/实验设计师/计算员/审稿人/综述作家），模型分层调度 | `core/agents.py`、`core/workflow.py`（角色与九步流程） |
+| Agent Skills | 6 个 `SKILL.md`（文献调研/统计推断/谱图解析/假设设计/复现验证/多模态精读），按任务匹配后**只注入命中的技能** | `skills/`、`core/skills.py`（按任务匹配注入） |
+| 上下文工程与长周期记忆 | 结构化研究记忆（目标/结论/排除/开放问题/偏好）+ 可解释召回 + 预算控制 + **"记忆≠证据"** 约束 | `core/memory.py`、`GET /api/memory` |
 
-> 更细的逐条对照（含"评委怎么在 3 分钟内自己验一遍"）见
-> **[`docs/赛题对齐说明.md`](docs/赛题对齐说明.md)**。
+> 更细的能力对照（含"怎么在 3 分钟内自己验一遍"）见
+> **[`docs/功能说明.md`](docs/功能说明.md)**。
 
 ---
 
@@ -67,7 +68,7 @@
 
 ```mermaid
 flowchart LR
-    U[用户 / 评委] --> W[Flask Web<br/>static/index.html]
+    U[用户] --> W[Flask Web<br/>static/index.html]
     W -->|/api/chat SSE| A[对话智能体<br/>deepseek-V4.1-flash / v4-pro]
     W -->|/api/workflow SSE| E[AI4S 编排器<br/>workflow.WorkflowRunner]
 
@@ -134,9 +135,9 @@ flowchart LR
 │   └── dataio.py            #   CSV / TSV / Markdown 表格解析
 ├── providers/               # 多源文献检索（S2 / OpenAlex / Crossref / Europe PMC / DOAJ）
 ├── static/index.html        # 单文件前端（聊天 / 论文卡 / 文献表 / AI4S 工作流面板）
-├── skills/                  # 6 个 SKILL.md（方法论，可分发、可评审）
+├── skills/                  # 6 个 SKILL.md（方法论，可分发、可审查）
 ├── tests/                   # 2004 项检查，不依赖 pytest
-├── docs/                    # 赛题对齐说明 / 公网部署 / Live2D 形象设定
+├── docs/                    # 功能说明 / 公网部署 / Live2D 形象设定
 ├── scripts/
 │   ├── launch.py            # 启动器（一键启动.bat 调用；中文提示都在这里）
 │   ├── bootstrap_env.py     # 每次启动把 .venv 对齐到本机 Python（重定向/重建）
@@ -265,7 +266,7 @@ python tests/run_all.py
 ```
 
 **故意不依赖 pytest**，只用标准库 —— 每个用例都是独立脚本，跑完打印
-`N/M checks passed` 并以退出码表示成败，在没装任何测试框架的机器上（比如评委的环境）
+`N/M checks passed` 并以退出码表示成败，在没装任何测试框架的机器上（比如一台干净的机器）
 也能直接验证。当前 **29 个 Python 用例 + 13 个前端用例，共 2004 项检查全绿**（另 4 项「老库升级」检查只在已存在 `literature.db` 时执行）。
 
 ---
@@ -411,7 +412,7 @@ python tests/run_all.py
 
 `skills/*/SKILL.md` 用极简 frontmatter（name/title/description/keywords/roles/tools）+ 正文。
 运行时按"研究目标 + 角色"匹配，**只把命中的技能注入上下文**（默认 2 个、2600 字预算）。
-好处：① 上下文预算可控（不需要把 6 套方法论常驻）；② 技能可 diff/可评审；
+好处：① 上下文预算可控（不需要把 6 套方法论常驻）；② 技能可 diff/可审查；
 ③ 想加"质谱解析"能力加一个目录就行，不动 Python。
 
 ### 多智能体：为什么拆成 8 个角色
@@ -428,11 +429,11 @@ python tests/run_all.py
 
 ## 八、长周期记忆：为什么不用向量库
 
-赛题提到"上下文工程与长周期记忆"。这里存的是**结构化研究记忆**（目标/结论/排除方向/
+「上下文工程与长周期记忆」在这里落成**结构化研究记忆**（目标/结论/排除方向/
 开放问题/偏好），不是聊天记录（`conversations` 表已经有了）。
 
 召回是**可解释打分**：`词面覆盖 × 1.6 + 时间衰减(半衰期180天) × 0.6 + 权重 + 命中次数`。
-每条都能回答"为什么被想起来"，这在评审问起来时很重要；而几万条以内的个人研究记忆，
+每条都能回答"为什么被想起来"，这对长期研究很重要；而几万条以内的个人研究记忆，
 向量召回的收益远小于可解释性。
 
 两个刻意的约束：
@@ -667,18 +668,18 @@ DELETE /api/admin/logs          # 清空
 对方看到的报错：
 
 ```
-& : 无法将"c:\code\论文助手\兴智杯"项识别为 cmdlet、函数、脚本文件或可运行程序的名称。
+& : 无法将"c:\code\paper-assistant(1)"项识别为 cmdlet、函数、脚本文件或可运行程序的名称。
 ```
 
-这不是 Python 的问题，是 **PowerShell 把 `兴智杯(1)` 里的 `(1)` 当成了语法**
-（括号在 PowerShell 里是分组），于是只解析到 `兴智杯` 就断了。两种解法：
+这不是 Python 的问题，是 **PowerShell 把 `paper-assistant(1)` 里的 `(1)` 当成了语法**
+（括号在 PowerShell 里是分组），于是只解析到 `paper-assistant` 就断了。两种解法：
 
 ```powershell
 # 解法 1：给路径加引号
-& "C:\code\论文助手\兴智杯(1)\兴智杯\--main\.venv\Scripts\python.exe" "C:\code\论文助手\兴智杯(1)\兴智杯\--main\web\app.py"
+& "C:\code\paper-assistant(1)\paper-assistant\--main\.venv\Scripts\python.exe" "C:\code\paper-assistant(1)\paper-assistant\--main\web\app.py"
 
 # 解法 2：先 cd 进去，再跑（最省事）
-cd "C:\code\论文助手\兴智杯(1)\兴智杯\--main"
+cd "C:\code\paper-assistant(1)\paper-assistant\--main"
 .\.venv\Scripts\python.exe web\app.py
 
 # 解法 3（推荐）：直接双击 一键启动.bat，不用敲路径
@@ -830,7 +831,7 @@ node tests/check_chat_stream_browser.js     # 验「回答输出完了按钮还�
 
 ## 十一·五、接 DeepSeek 后，实机跑出来的七个坑（都已修）
 
-这一节是接入真机后**实际踩到并修好**的问题。评审自己跑一遍也会遇到同样的现象：
+这一节是接入真机后**实际踩到并修好**的问题。自己跑一遍也会遇到同样的现象：
 
 | 现象 | 根因 | 修法 |
 |------|------|------|

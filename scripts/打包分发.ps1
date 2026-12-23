@@ -133,12 +133,12 @@ API Key 申请：<https://platform.deepseek.com/api_keys>
 
 在 PowerShell 里，**路径有括号或空格时一定要加引号**：
 
-    cd "C:\放到哪里\兴智杯--main"
+    cd "C:\放到哪里\AI4S--main"
     python -m venv .venv
     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
     .\.venv\Scripts\python.exe web\app.py
 
-> 常见报错：`无法将 "c:\...\兴智杯" 项识别为 cmdlet ...`
+> 常见报错：`无法将 "c:\...\AI4S" 项识别为 cmdlet ...`
 > 原因就是路径里的 `(1)` 被 PowerShell 当成语法了 —— 加引号，或者先 `cd` 进去再跑。
 '@
 $readme | Out-File -FilePath (Join-Path $dest "拿到先看这个.txt") -Encoding utf8

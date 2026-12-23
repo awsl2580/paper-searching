@@ -33,7 +33,7 @@ pymupdf>=1.24.0
 # **刻意不引入 numpy / scipy / pandas / mcp SDK**：
 #   * science/ 里的 t/F/卡方分布、SG 平滑、高斯-牛顿拟合、SMILES 解析
 #     全部用标准库手写（数学见 science/stats.py 的注释），
-#     这样评委装完这份 requirements 就能跑，不会有"装不上 scipy"的翻车；
+#     这样装完这份 requirements 就能跑，不会有"装不上 scipy"的翻车；
 #   * MCP 的 stdio 传输本身就是换行分隔的 JSON-RPC 2.0，手写比引 SDK 更可控。
 # 如果要接更多的科学计算库（librosa / rdkit 等），加在下面即可，
 # 但请保持"不装也能跑"的底线：对应工具缺失时应当降级而不是启动失败。

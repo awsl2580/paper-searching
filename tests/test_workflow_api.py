@@ -95,7 +95,7 @@ wid = plan_ev["workflow_id"]
 
 snap = next(e for e in evs if e.get("type") == "snapshot")
 ok("snapshot 含 9 个 AI4S 步骤", len(snap["steps"]) == 9, len(snap["steps"]))
-# 赛题要求覆盖「搜、读、算、做、写」，并额外有"想(假设)"与"验(验证)"两环
+# 覆盖「搜、读、算、做、写」，并额外有"想(假设)"与"验(验证)"两环
 ok("步骤都标了搜读想做算验写",
    [s["core"] for s in snap["steps"]] == ["搜", "读", "读", "想", "做", "算", "验", "写", "写"],
    [s["core"] for s in snap["steps"]])
